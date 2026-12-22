@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101330">
+<title>Лунный сад · Три в ряд</title>
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="styles.css">
+<main>
+  <header><a href="../" aria-label="Все игры">←</a><h1>Лунный сад</h1><button id="hint" aria-label="Подсказать ход">?</button></header>
+  <section>
+    <div>Очки<b id="score"></b></div>
+    <div>Ходы<b id="moves"></b></div>
+    <div>Рекорд<b id="best"></b></div>
+  </section>
+  <div id="board"></div>
+  <p>Меняй соседние цветы местами свайпом или двумя нажатиями. Собери три одинаковых в ряд.</p>
+</main>
+<dialog><img src="icon.svg" width="84" alt=""><h2>Сад расцвёл!</h2><p id="result"></p><button id="again">Ещё партия</button></dialog>
+<script src="main.js"></script>
+</html>

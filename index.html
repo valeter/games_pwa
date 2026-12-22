@@ -22,7 +22,10 @@
         }
         .menu {
             display: flex;
-            gap: 40px;
+            gap: 20px;
+            flex-wrap: wrap;
+            justify-content: center;
+            padding: 16px;
         }
         .game-btn {
             display: flex;
@@ -56,6 +59,11 @@
 </head>
 <body>
     <div class="menu">
+        <a class="game-btn" href="moon_garden/">
+            <img class="game-icon" src="moon_garden/icon.svg" alt="">
+            <span class="game-title">Лунный сад</span>
+            <small style="color:#cdbbff;margin-top:6px">Три в ряд</small>
+        </a>
         <a class="game-btn" href="flags/index.html">
             <img class="game-icon" src="flags/assets/icon.png" alt="Flags icon">
             <span class="game-title">Flags</span>
@@ -66,4 +74,4 @@
         </a>
     </div>
 </body>
-</html> 
+</html>
