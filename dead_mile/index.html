@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#211830">
+  <title>Мёртвая миля · 3D-шутер</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></symbol>
+    <symbol id="speaker" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+    <symbol id="notes" viewBox="0 0 24 24"><path d="M9 17V6l12-3v12M9 10l12-3"/><g fill="currentColor"><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></g></symbol>
+    <symbol id="trophy" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3h12c0 7-1 12-6 12S6 10 6 3Z"/><path d="M7 5H2c0 6 3 7 6 7m9-7h5c0 6-3 7-6 7m-4 3v5m-5 1h10"/></symbol>
+    <symbol id="bars" viewBox="0 0 24 24"><path stroke-width="5" d="M7 5v14M17 5v14"/></symbol>
+    <symbol id="move" viewBox="0 0 24 24"><path d="M2 12h20m-15-5-5 5 5 5m10-10 5 5-5 5"/></symbol>
+    <symbol id="ranger" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M2 12h5m10 0h5M12 2v5m0 10v5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="scout" viewBox="0 0 24 24"><path fill="currentColor" d="M14 2 4 14h7l-1 8 10-13h-7z"/></symbol>
+    <symbol id="ghost" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  </svg>
+  <main>
+    <canvas id="world" aria-label="Трасса. Веди отряд пальцем, мышью или стрелками"></canvas>
+    <div id="shade"></div>
+    <header>
+      <a id="home" class="icon" href="../index.html" aria-label="Все игры"><svg><use href="#back"/></svg></a>
+      <button id="pause" class="icon" aria-label="Пауза" hidden><svg><use href="#bars"/></svg></button>
+      <div id="record"><svg><use href="#trophy"/></svg>Рекорд <b id="best">0</b></div>
+      <button id="music" class="icon" aria-label="Отключить музыку"><svg><use href="#notes"/></svg></button>
+      <button id="sound" class="icon" aria-label="Отключить эффекты"><svg><use href="#speaker"/></svg></button>
+    </header>
+    <section id="lobby">
+      <h1>Мёртвая <span>миля</span></h1>
+      <div class="select">
+        <div class="loadout">
+          <button id="outfit" aria-label="Сменить костюм"></button>
+          <div id="traits"></div>
+        </div>
+        <div id="roster" role="group" aria-label="Бойцы"></div>
+        <div id="modes" role="group" aria-label="Режим">
+          <button id="road">Этапы</button><button id="endless">∞ Выживание</button>
+        </div>
+        <button id="start" class="primary" disabled>В бой <i></i></button>
+      </div>
+    </section>
+    <section id="hud" hidden>
+      <div class="status">
+        <div id="health" aria-label="Здоровье"></div>
+        <span id="level"></span><b id="score"></b>
+      </div>
+      <div class="track"><div id="progress"></div></div>
+      <div class="defence"><span id="members"></span><span id="breaches"></span></div>
+      <span id="weapon" role="status"></span>
+      <button id="skill" aria-keyshortcuts="Space" disabled>
+        <span class="meter"><svg><use/></svg></span>
+        <span><span id="skillName"></span><span id="skillState"></span></span>
+      </button>
+      <div id="boss" hidden><span id="bossName"></span> <span id="bossHp"></span></div>
+      <div id="tip"><svg><use href="#move"/></svg><span><span id="moveHint"></span><br><span id="hint"></span></span></div>
+      <div id="toast" role="status"></div>
+      <div id="special" role="status" hidden></div>
+      <div id="damage"></div>
+    </section>
+    <section id="overlay" hidden>
+      <div class="panel">
+        <h2 id="title"></h2>
+        <p id="result"></p>
+        <div id="inventory"></div>
+        <label id="volume" hidden>Музыка <input id="musicLevel" type="range" min="0" max="100" step="5"><output for="musicLevel" id="percent"></output></label>
+        <div id="draft" hidden>
+          <p>Выбери карту до конца забега</p>
+          <div id="choices"></div>
+        </div>
+        <button class="primary" id="continue"></button>
+        <button class="secondary" id="change">Сменить бойца</button>
+      </div>
+    </section>
+    <p id="error" hidden>Для игры нужен WebGL 2. Проверь аппаратное ускорение браузера.</p>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
