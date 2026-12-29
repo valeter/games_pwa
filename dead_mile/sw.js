@@ -1,4 +1,4 @@
-const cacheName = 'dead-mile-v13';
+const cacheName = 'dead-mile-v13.1';
 const assets = [
   'index.html', 'styles.css', 'main.js', 'game.js', 'view.js', 'models.js', 'mesh.js', 'road.js', 'sound.js', 'assets.js',
   'content.js', 'combat.js', 'props.js', 'helicopter.js', 'assets/rigs.json',
@@ -14,7 +14,10 @@ const assets = [
   'vendor/russo-one/russo-one-cyrillic-400-normal.woff2',
   'vendor/russo-one/russo-one-latin-400-normal.woff2'
 ];
-self.oninstall = event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+// При обновлении HTTP-кеш может ещё хранить файлы прошлой версии.
+self.oninstall = event => event.waitUntil(caches.open(cacheName).then(cache =>
+  cache.addAll(assets.map(path => new Request(path,{cache:'reload'})))
+));
 self.onactivate = event => event.waitUntil(caches.keys().then(keys => Promise.all(
   keys.filter(key => key.startsWith('dead-mile-') && key !== cacheName).map(key => caches.delete(key))
 )));
