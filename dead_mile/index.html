@@ -85,6 +85,13 @@
         <button class="secondary" id="change">Сменить бойца</button>
       </div>
     </section>
+    <dialog id="recovery" aria-labelledby="recoveryTitle" aria-describedby="recoveryStatus">
+      <div class="panel">
+        <h2 id="recoveryTitle">Сбой графики</h2>
+        <p id="recoveryStatus"></p>
+        <button class="primary" id="retry">Перезапустить 3D</button>
+      </div>
+    </dialog>
     <p id="error" hidden>Для игры нужен WebGL 2. Проверь аппаратное ускорение браузера.</p>
   </main>
   <script type="module" src="main.js"></script>

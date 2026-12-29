@@ -617,14 +617,19 @@ function effects(scene) {
   return {draw,burst,pickup,muzzleFlash,arc,blast,impact};
 }
 
-export function createView(canvas, buttons, assets) {
-  prepareModels(assets);
-  const renderer = new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+function createRenderer(canvas, reduced) {
+  const renderer = new T.WebGLRenderer({canvas,antialias:!reduced,alpha:true});
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .88;
-  badges(renderer,buttons);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !reduced;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
+  return renderer;
+}
+
+export function createView(canvas, buttons, assets) {
+  prepareModels(assets);
+  let renderer = createRenderer(canvas,false);
+  badges(renderer,buttons);
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(36,1,.1,110);
   const {sun,key,rim} = light(scene,true);
   scene.fog = new T.Fog('#dfae85',8,60);
@@ -640,7 +645,7 @@ export function createView(canvas, buttons, assets) {
     zombie.position.z = -5.7-i*1.72;
     crowd.add(zombie);
   }
-  let preview, player, outfit, heroX, pan, pitch, yaw, previousX = 0, strafe = 0, stride = 0, place = places[0];
+  let preview, player, outfit, heroX, pan, pitch, yaw, previousX = 0, strafe = 0, stride = 0, place, playing;
   const squad = [], fallen = [], zombies = new Map();
   function remove(model) {
     scene.remove(model);
@@ -656,12 +661,16 @@ export function createView(canvas, buttons, assets) {
     scene.add(preview);
   }
 
-  function resize(playing) {
+  function resize(game) {
+    place = game?.place ?? places[0];
+    playing = !!game;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     const aspect = w/h;
     const mobile = aspect <= .94;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.8,Math.sqrt(2300000/(w*h))));
-    renderer.setSize(w,h,false);
+    const ratio = Math.min(window.devicePixelRatio,renderer.shadowMap.enabled ? 1.8 : 1.25,Math.sqrt(2300000/(w*h)));
+    if (canvas.width!==Math.floor(w*ratio) || canvas.height!==Math.floor(h*ratio)) {
+      renderer.setDrawingBufferSize(w,h,ratio);
+    }
     camera.aspect = aspect;
     camera.zoom = 1;
     if (playing) {
@@ -750,11 +759,7 @@ export function createView(canvas, buttons, assets) {
   }
 
   function draw(game, t, dt) {
-    const theme = game?.place ?? places[0];
-    if (place!==theme) {
-      place = theme;
-      resize(!!game);
-    }
+    if (playing!==!!game || place!==(game?.place ?? places[0])) resize(game);
     preview.visible = ring.visible = crowd.visible = !game;
     signs(game,t);
     for (const [i,zone] of zones.entries()) zone(game?.bosses[i]);
@@ -874,5 +879,43 @@ export function createView(canvas, buttons, assets) {
     fx.draw(game,dt,camera,squad);
     renderer.render(scene,camera);
   }
-  return {resize,select,draw,event};
+
+  // Снимаем обработчики dispose старого контекста, пока Three.js не создал новый.
+  function release() {
+    scene.background?.dispose();
+    sun.shadow.dispose();
+    scene.traverse(node => {
+      node.geometry?.dispose();
+      node.skeleton?.dispose();
+      if (node.isInstancedMesh) node.dispose();
+      node.material?.map?.dispose();
+      node.material?.emissiveMap?.dispose();
+      node.material?.dispose();
+    });
+    for (const map of Object.values(assets.maps)) map.dispose();
+  }
+
+  function replaceCanvas() {
+    const next = canvas.cloneNode(false);
+    next.width = next.height = 1;
+    const replacement = createRenderer(next,true);
+    if (!renderer.getContext().isContextLost()) release();
+    renderer.dispose();
+    renderer = replacement;
+    canvas.replaceWith(next);
+    canvas = next;
+    return canvas;
+  }
+
+  function restore(game) {
+    const gl = renderer.getContext();
+    if (gl.isContextLost() || !canvas.clientWidth || !canvas.clientHeight) return false;
+    resize(game);
+    draw(game,game?.time ?? 0,0);
+    // У пустого кадра вся строка одного цвета. Читаем её только после сбоя.
+    const row = new Uint32Array(gl.drawingBufferWidth);
+    gl.readPixels(0,gl.drawingBufferHeight>>1,row.length,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(row.buffer));
+    return !gl.isContextLost() && row.some(color => color!==row[0]);
+  }
+  return {resize,select,draw,event,release,replaceCanvas,restore};
 }

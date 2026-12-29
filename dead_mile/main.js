@@ -6,7 +6,8 @@ import {createAudio} from './sound.js';
 import {loadAssets} from './assets.js';
 
 const $ = id => document.getElementById(id);
-const canvas = $('world');
+let canvas = $('world');
+const recovery = $('recovery');
 const keys = new Set();
 const touch = matchMedia('(pointer:coarse)');
 let selected = 0, skin = 0, endless = false;
@@ -148,9 +149,12 @@ function screen(run) {
     enableAudio();
     play('reload');
   }
-  view.resize(!!game);
   frame(0);
   if (game) notify(game.place.name,'#ffe297');
+}
+
+function inventory() {
+  return [game.place.name,...game.cards.map(key => cards[key].name)].join(' · ');
 }
 
 function overlay() {
@@ -172,8 +176,7 @@ function overlay() {
   }
   const stage = endless ? `${Math.floor(game.distance)} м` : `Этап ${game.level}`;
   text('result',`${reason}${stage} · Убито: ${game.kills} · Очки: ${game.score}`);
-  text('inventory',paused ? [game.place.name,...game.cards.map(key => cards[key].name)].join(' · ') :
-    endless && !draft ? `Рекорд: ${records[1]}` : '');
+  text('inventory',paused ? inventory() : endless && !draft ? `Рекорд: ${records[1]}` : '');
   const offer = draft && game.offers.length>0;
   $('draft').hidden = !offer;
   $('choices').replaceChildren();
@@ -193,6 +196,7 @@ function overlay() {
 }
 
 function resume() {
+  if (recovery.open) return;
   paused = false;
   enableAudio();
   $('pause').hidden = false;
@@ -233,25 +237,59 @@ $('skill').onclick = e => {
   if (!e.detail) cast();
 };
 
-canvas.onpointerdown = event => {
-  if (!active() || pointer) return;
-  canvas.setPointerCapture(event.pointerId);
-  pointer = {id:event.pointerId, x:event.clientX};
-  game.target = game.x;
-};
-canvas.onpointermove = event => {
-  if (pointer?.id !== event.pointerId) return;
-  const sensitivity = 2*edge / Math.min(canvas.clientWidth*.68,canvas.clientHeight*.69);
-  const x = game.target + (event.clientX - pointer.x)*sensitivity;
-  game.target = Math.max(-edge,Math.min(edge,x));
-  pointer.x = event.clientX;
-};
-canvas.onlostpointercapture = event => {
-  if (pointer?.id === event.pointerId) pointer = null;
-};
+function bindCanvas() {
+  canvas.onpointerdown = event => {
+    if (!active() || pointer) return;
+    canvas.setPointerCapture(event.pointerId);
+    pointer = {id:event.pointerId, x:event.clientX};
+    game.target = game.x;
+  };
+  canvas.onpointermove = event => {
+    if (pointer?.id !== event.pointerId) return;
+    const sensitivity = 2*edge / Math.min(canvas.clientWidth*.68,canvas.clientHeight*.69);
+    const x = game.target + (event.clientX - pointer.x)*sensitivity;
+    game.target = Math.max(-edge,Math.min(edge,x));
+    pointer.x = event.clientX;
+  };
+  canvas.onlostpointercapture = event => {
+    if (pointer?.id === event.pointerId) pointer = null;
+  };
+  canvas.addEventListener('webglcontextlost',event => {
+    event.preventDefault();
+    if (event.target!==canvas) return;
+    if (active()) overlay();
+    text('recoveryStatus',paused ? 'Игра на паузе. Если изображение не вернётся, перезапусти 3D. Забег сохранится.' :
+      'Браузер восстанавливает изображение. Если оно не вернётся, перезапусти графику.');
+    if (!recovery.open) recovery.showModal();
+    view.release();
+  });
+  canvas.addEventListener('webglcontextrestored',event => {
+    if (event.target===canvas) restore(false);
+  });
+}
+
+function restore(replace) {
+  if (!recovery.open) return;
+  try {
+    if (replace) {
+      canvas = view.replaceCanvas();
+      bindCanvas();
+    }
+    if (view.restore(game)) {
+      if (paused) text('inventory',`Графика восстановлена · ${inventory()}`);
+      recovery.close();
+      return;
+    }
+  } catch (error) {
+    console.warn(error);
+  }
+  text('recoveryStatus','Изображение не вернулось. Закрой лишние вкладки и попробуй ещё раз.');
+}
+recovery.oncancel = event => event.preventDefault();
+$('retry').onclick = () => restore(true);
 
 window.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (recovery.open || event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.target.type==='range' && event.code!=='Escape') return;
   if (active() && event.code==='Space') {
     event.preventDefault();
@@ -272,7 +310,11 @@ window.addEventListener('keydown', event => {
   }
 });
 window.addEventListener('keyup',event => keys.delete(event.code));
-window.addEventListener('blur',() => { if (active()) overlay(); });
+window.addEventListener('blur',() => {
+  clearInput();
+  // На телефоне панели браузера забирают фокус и при видимой игре.
+  if (!touch.matches && active()) overlay();
+});
 document.addEventListener('visibilitychange',() => {
   if (document.hidden && active()) overlay();
 });
@@ -419,6 +461,7 @@ function hud() {
 
 const tick = 1/60;
 function frame(now) {
+  if (recovery.open) return;
   const elapsed = previous && now ? Math.min((now-previous)/1000,.133) : 0;
   previous = now;
   if (active()) {
@@ -444,8 +487,8 @@ function frame(now) {
 }
 
 function animate(now) {
-  if (active() || (!game && now-previous >= 1000/32)) frame(now);
   requestAnimationFrame(animate);
+  if (active() || (!game && now-previous >= 1000/32)) frame(now);
 }
 
 if (!canvas.getContext('webgl2',{antialias:true,alpha:true})) {
@@ -459,15 +502,12 @@ if (!canvas.getContext('webgl2',{antialias:true,alpha:true})) {
     throw error;
   });
   view = createView(canvas, buttons, assets);
-  canvas.addEventListener('webglcontextlost',() => {
-    if (active()) overlay();
-  });
+  bindCanvas();
   function resize() {
-    if (!canvas.clientWidth || !canvas.clientHeight) return;
-    view.resize(!!game);
+    if (recovery.open || !canvas.clientWidth || !canvas.clientHeight) return;
+    view.resize(game);
     frame(0);
   }
-  canvas.addEventListener('webglcontextrestored',resize);
   screen(null);
   $('start').innerHTML = 'В бой <i></i>';
   $('start').disabled = false;

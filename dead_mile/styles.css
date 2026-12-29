@@ -245,6 +245,10 @@ h1 span::after { transform: scaleX(-1); }
 .panel { --width: min(82vw,410px); width: var(--width); display: grid; gap: min(4vh,24px); text-align: center; }
 .panel h2 { font-size: calc(var(--width)*.137); }
 .panel p { font-size: 18px; text-shadow: 0 2px 3px #210f27; }
+#recovery { background: transparent; color: inherit; border: 0; padding: 18px 4px; }
+#recovery::backdrop { background: var(--ink); }
+#recovery p { line-height: 1.4; }
+#retry { font-size: calc(var(--width)*.071); }
 .secondary { background: var(--ink); border: 2px solid #fff4dc88; font-size: 17px; }
 #error { white-space: normal; width: min(90%,400px); top: 50%; bottom: auto; transform: translate(-50%,-50%); }
 #inventory { font-size: 14px; color: #adebff; line-height: 1.4; }

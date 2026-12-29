@@ -300,6 +300,7 @@ function roadside(scene, index, random, materials) {
   return distance => {
     if (distance===null) {
       group.visible = false;
+      for (const mesh of group.children) mesh.geometry.dispose();
       return;
     }
     group.position.z = (distance+120-index*24)%120-96;
@@ -496,6 +497,11 @@ export function road(scene,maps) {
   return (distance,place,t) => {
     const {id} = place;
     if (id!==current) {
+      if (current==='desert') {
+        // Оставляем модели в памяти, освобождаем видеобуферы до загрузки города.
+        for (const move of segments) move(null);
+        maps.rock.dispose();
+      }
       current = id;
       blocks[0]?.geometry.dispose();
       for (const mesh of blocks) scene.remove(mesh);
@@ -540,6 +546,6 @@ export function road(scene,maps) {
     ground.material.map.offset.y = distance/24;
     if (rain) ground.material.emissiveMap.offset.y = distance/24;
     maps.asphalt.offset.y = maps.sand.offset.y = distance/12;
-    for (const move of segments) move(id==='desert' ? distance : null);
+    if (id==='desert') for (const move of segments) move(distance);
   };
 }
