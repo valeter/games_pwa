@@ -145,12 +145,12 @@ export function createAudio() {
     source.connect(gain).connect(stereo).connect(compressor);
     source.start(now+delay);
   }
-  function enable(value,volume) {
-    enabled = value;
-    music = volume;
+  function enable(soundLevel,musicLevel) {
+    enabled = soundLevel>0;
+    music = musicLevel;
     location = undefined;
     if ((enabled || music) && ctx.state !== 'running') ctx.resume();
-    bus.gain.setTargetAtTime(enabled ? .22 : 0,ctx.currentTime,.009);
+    bus.gain.setTargetAtTime(soundLevel/100,ctx.currentTime,.009);
     musicBus.gain.setTargetAtTime(music*.0014,ctx.currentTime,.04);
   }
   return {play,enable,ambient};

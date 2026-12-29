@@ -14,7 +14,6 @@
   <svg class="symbols" aria-hidden="true">
     <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></symbol>
     <symbol id="speaker" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
-    <symbol id="muted" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
     <symbol id="notes" viewBox="0 0 24 24"><path d="M9 17V6l12-3v12M9 10l12-3"/><g fill="currentColor"><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></g></symbol>
     <symbol id="trophy" viewBox="0 0 24 24"><path fill="currentColor" d="M6 3h12c0 7-1 12-6 12S6 10 6 3Z"/><path d="M7 5H2c0 6 3 7 6 7m9-7h5c0 6-3 7-6 7m-4 3v5m-5 1h10"/></symbol>
     <symbol id="bars" viewBox="0 0 24 24"><path stroke-width="5" d="M7 5v14M17 5v14"/></symbol>
@@ -30,8 +29,8 @@
       <a id="home" class="icon" href="../index.html" aria-label="Все игры"><svg><use href="#back"/></svg></a>
       <button id="pause" class="icon" aria-label="Пауза" hidden><svg><use href="#bars"/></svg></button>
       <div id="record"><svg><use href="#trophy"/></svg>Рекорд <b id="best">0</b></div>
-      <button id="music" class="icon" aria-label="Отключить музыку"><svg><use href="#notes"/></svg></button>
-      <button id="sound" class="icon" aria-label="Отключить эффекты"><svg><use href="#speaker"/></svg></button>
+      <button id="music" class="icon audio" aria-label="Отключить музыку"><svg><use href="#notes"/></svg></button>
+      <button id="sound" class="icon audio" aria-label="Отключить эффекты"><svg><use href="#speaker"/></svg></button>
     </header>
     <section id="lobby">
       <h1>Мёртвая <span>миля</span></h1>
@@ -70,7 +69,14 @@
         <h2 id="title"></h2>
         <p id="result"></p>
         <div id="inventory"></div>
-        <label id="volume" hidden>Музыка <input id="musicLevel" type="range" min="0" max="100" step="5"><output for="musicLevel" id="percent"></output></label>
+        <div id="volume" hidden>
+          <label for="musicLevel">Музыка</label>
+          <input id="musicLevel" type="range" min="0" max="100" step="5">
+          <output for="musicLevel" id="musicPercent"></output>
+          <label for="soundLevel">Эффекты</label>
+          <input id="soundLevel" type="range" min="0" max="100" step="5">
+          <output for="soundLevel" id="soundPercent"></output>
+        </div>
         <div id="draft" hidden>
           <p>Выбери карту до конца забега</p>
           <div id="choices"></div>

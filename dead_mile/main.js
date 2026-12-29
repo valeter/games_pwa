@@ -1,5 +1,5 @@
-import {boosts, breachLimit, continueRun, edge, finish, newRun, step, timeToContact} from './game.js';
-import {bosses, cards, heroes, outfits, weapons} from './content.js';
+import {breachLimit, continueRun, edge, finish, newRun, step, timeToContact} from './game.js';
+import {boosts, bosses, cards, heroes, outfits, weapons} from './content.js';
 import {activateSkill, rate, skillCharge, skillReady} from './combat.js';
 import {createView} from './view.js';
 import {createAudio} from './sound.js';
@@ -9,8 +9,9 @@ const $ = id => document.getElementById(id);
 const canvas = $('world');
 const keys = new Set();
 const touch = matchMedia('(pointer:coarse)');
-let selected = 0, skin = 0, muted = false, endless = false;
-let musicLevel = 40, musicOff = false;
+let selected = 0, skin = 0, endless = false;
+const sound = {id:'sound',label:'эффекты',level:25,off:false};
+const music = {id:'music',label:'музыку',level:40,off:false};
 const records = [0,0];
 try {
   const saved = JSON.parse(localStorage.deadMile);
@@ -19,60 +20,61 @@ try {
   records[1] = Number(saved.survival) || 0;
   endless = !!saved.endless;
   if (Number.isInteger(saved.skin) && outfits[saved.skin]) skin = saved.skin;
-  muted = !!saved.muted;
-  musicOff = saved.musicOff === undefined ? muted : !!saved.musicOff;
-  if (Number.isInteger(saved.musicLevel) && saved.musicLevel>0 && saved.musicLevel<=100) musicLevel = saved.musicLevel;
+  sound.off = !!saved.muted;
+  music.off = !!(saved.musicOff ?? saved.muted);
+  for (const channel of [sound,music]) {
+    const level = saved[`${channel.id}Level`];
+    if (Number.isInteger(level) && level>0 && level<=100) channel.level = level;
+  }
 } catch {}
 
 function save() {
   try {
-    localStorage.deadMile = JSON.stringify({hero:heroes[selected].id,skin,muted,musicOff,musicLevel,endless,
+    localStorage.deadMile = JSON.stringify({hero:heroes[selected].id,skin,endless,
+      muted:sound.off,soundLevel:sound.level,musicOff:music.off,musicLevel:music.level,
       best:records[0],survival:records[1]});
   } catch {}
 }
 
 let audio;
 function enableAudio() {
-  if ((!muted || !musicOff) && window.AudioContext) audio ??= createAudio();
-  audio?.enable(!muted,musicOff ? 0 : musicLevel);
+  if ((!sound.off || !music.off) && window.AudioContext) audio ??= createAudio();
+  audio?.enable(sound.off ? 0 : sound.level,music.off ? 0 : music.level);
   audio?.ambient(active() ? game.place.id : null);
 }
 
 function play(...args) {
-  if (!muted) audio?.play(...args);
+  audio?.play(...args);
 }
 
-function showSound() {
-  $('sound').querySelector('use').setAttribute('href',muted ? '#muted' : '#speaker');
-  for (const [id,off,label] of [['sound',muted,'эффекты'],['music',musicOff,'музыку']]) {
-    const button = $(id);
+for (const channel of [sound,music]) {
+  const button = $(channel.id);
+  const slider = $(`${channel.id}Level`);
+  const percent = $(`${channel.id}Percent`);
+  function show() {
+    const {off,label,level} = channel;
     button.title = `${off ? 'Включить' : 'Отключить'} ${label}`;
     button.setAttribute('aria-label',button.title);
     button.setAttribute('aria-pressed',String(!off));
+    const volume = off ? 0 : level;
+    slider.value = volume;
+    percent.value = `${volume}%`;
   }
-  $('musicLevel').value = musicOff ? 0 : musicLevel;
-  $('percent').value = `${$('musicLevel').value}%`;
+  function change(level) {
+    channel.off = level===0;
+    if (level) channel.level = level;
+    show();
+    enableAudio();
+    save();
+  }
+  button.onclick = () => {
+    change(channel.off ? channel.level : 0);
+    if (channel===sound) play('select');
+  };
+  slider.oninput = () => change(slider.valueAsNumber);
+  show();
 }
-
-function changeSound() {
-  showSound();
-  enableAudio();
-  save();
-}
-$('sound').onclick = () => {
-  muted = !muted;
-  changeSound();
-  play('select');
-};
-$('music').onclick = () => {
-  musicOff = !musicOff;
-  changeSound();
-};
-$('musicLevel').oninput = e => {
-  musicOff = !e.target.valueAsNumber;
-  if (!musicOff) musicLevel = e.target.valueAsNumber;
-  changeSound();
-};
+$('soundLevel').onchange = () => play('select');
 
 const buttons = heroes.map((hero,index) => {
   const button = document.createElement('button');
@@ -250,7 +252,7 @@ canvas.onlostpointercapture = event => {
 
 window.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.target===$('musicLevel') && event.code!=='Escape') return;
+  if (event.target.type==='range' && event.code!=='Escape') return;
   if (active() && event.code==='Space') {
     event.preventDefault();
     if (!event.repeat) cast();
@@ -281,13 +283,11 @@ function notify(text,color) {
   hideMessageAt = game.time+1.05;
 }
 
-const shotVolume = {rifle:.51,shotgun:.85,minigun:.38,tesla:.64,grenade:.51,sniper:.92};
-
 function event(type, data, delay = 0) {
   view.event(type,data);
   switch (type) {
     case 'shot': {
-      play(data,shotVolume[data],game.x*.075,1,delay);
+      play(data,weapons[data].volume,game.x*.075,1,delay);
       if (data === 'shotgun') play('pump',.46,game.x*.075,1,delay+.112/rate(game));
       break;
     }
@@ -299,7 +299,7 @@ function event(type, data, delay = 0) {
       break;
     case 'boost': {
       const {choice} = data;
-      const prize = boosts[choice] ?? weapons[choice];
+      const prize = boosts[choice];
       if (weapons[choice]) {
         play('reload',.77,data.x*.12);
         play('select',.73,data.x*.12,1.3,.24);
@@ -319,13 +319,20 @@ function event(type, data, delay = 0) {
       play('breach',.52,data.x*.13,.68);
       $('breaches').animate([{color:'#ff433e',scale:1.16},{scale:1}],330);
       break;
-    case 'hurt':
+    case 'poison':
+    case 'hurt': {
+      if (data.reason==='acid') break;
       play('hurt');
-      notify(`${data.reason === 'breach' ? 'ПРОРЫВ · ' : ''}−1 ${data.ally ? 'БОЕЦ' : 'ЖИЗНЬ'}`, '#ff8972');
+      const losses = data.losses ?? (data.ally ? 1 : 0);
+      const cause = type==='poison' ? 'ЯД' : data.reason==='breach' ? 'ПРОРЫВ' : '';
+      const life = type==='poison' ? data.wounded : !data.ally;
+      notify([cause,life && '−1 ЖИЗНЬ',losses && `−${losses} ${losses===1 ? 'БОЕЦ' : 'БОЙЦА'}`]
+        .filter(Boolean).join(' · '),'#ff8972');
       $('damage').animate([{opacity:1},{opacity:0}],490);
       break;
+    }
     case 'boss':
-      notify('Защищай рубеж!',bosses[data].color);
+      notify('Уклонение отрядом: +50% урона',bosses[data].color);
       play('boss',.95,data==='twins' ? -.38 : 0,bosses[data].pitch);
       if (data==='butcher') play('pump',.8,.22,.71,.24);
       if (data==='queen') play('growl',.67,-.23,1.79,.16);
@@ -370,6 +377,8 @@ function hud() {
   $('members').classList.toggle('protected',game.protected);
   const gun = weapons[game.weapon];
   const mods = [game.power>1 && gun.power,game.rate>1 && gun.rapid].filter(Boolean);
+  if (game.furyUntil>game.time) mods.push(`Урон +50% · ${Math.ceil(game.furyUntil-game.time)} с`);
+  if (game.shellsUntil>game.time) mods.push(`Фугасы · ${Math.ceil(game.shellsUntil-game.time)} с`);
   text('weapon',[gun.name,...mods].join('\n'));
   const ready = skillReady(game);
   const skill = $('skill');
@@ -439,7 +448,6 @@ function animate(now) {
   requestAnimationFrame(animate);
 }
 
-showSound();
 if (!canvas.getContext('webgl2',{antialias:true,alpha:true})) {
   for (const id of ['lobby','sound','music','record']) $(id).hidden = true;
   $('error').hidden = false;

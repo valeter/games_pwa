@@ -140,7 +140,8 @@ function dangerZone(scene) {
   const zone = new T.Mesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({map,transparent:true}));
   zone.rotation.x = -Math.PI/2;
   scene.add(zone);
-  return (attack,boss) => {
+  return boss => {
+    const attack = boss?.attack;
     zone.visible = !!attack;
     if (!attack) return;
     zone.position.set(attack.x,.035,(1.9-boss.z)/2);
@@ -366,7 +367,7 @@ function effects(scene) {
       effect = {ring,badge};
       pickups.push(effect);
     }
-    const prize = boosts[data.choice] ?? weapons[data.choice];
+    const prize = boosts[data.choice];
     const label = prize.amount ?? '◎';
     const key = label+prize.color;
     if (!symbols.has(key)) {
@@ -756,10 +757,7 @@ export function createView(canvas, buttons, assets) {
     }
     preview.visible = ring.visible = crowd.visible = !game;
     signs(game,t);
-    for (const [i,zone] of zones.entries()) {
-      const boss = game?.bosses[i];
-      zone(boss?.attack,boss);
-    }
+    for (const [i,zone] of zones.entries()) zone(game?.bosses[i]);
     drive(game?.distance ?? 16,place,t);
     objects(game,t,camera.aspect,outfit);
     for (let i=fallen.length-1;i>=0;i--) {
@@ -856,7 +854,7 @@ export function createView(canvas, buttons, assets) {
         if (e.kind) {
           const angle = Math.atan2((e.attack?.x ?? game.x)-e.x,Math.max(5,e.z));
           mesh.rotation.y = T.MathUtils.damp(mesh.rotation.y,angle,6,dt);
-          poseBoss(mesh,e,e.attack);
+          poseBoss(mesh,e);
         } else {
           if (e.special==='shield') mesh.userData.parts.accessory.visible = e.armor>0;
           mesh.position.y = e.leap<.46 ? Math.sin(e.leap*Math.PI/.46)*2.1 : 0;

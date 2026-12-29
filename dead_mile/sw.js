@@ -1,4 +1,4 @@
-const cacheName = 'dead-mile-v12';
+const cacheName = 'dead-mile-v13';
 const assets = [
   'index.html', 'styles.css', 'main.js', 'game.js', 'view.js', 'models.js', 'mesh.js', 'road.js', 'sound.js', 'assets.js',
   'content.js', 'combat.js', 'props.js', 'helicopter.js', 'assets/rigs.json',

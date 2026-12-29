@@ -6,8 +6,8 @@ const ink = '#171a20', gunmetal = '#40454a', steel = '#8a908e', leather = '#4233
 // Ячейки общих атласов 3×3. Материалы разных деталей остаются в одном меше.
 const surfaces = new Map();
 for (const [tile,colors] of [
-  [1,[ink,gunmetal,steel,'#293643','#da9c52','#525a47','#d8d1a1','#b97739','#392317','#ba8c53']],
-  [2,['#92271f','#d33d22','#b52f20','#f06838','#86221c','#853026','#38283c','#555d50','#2e4747','#98a8af',
+  [1,[ink,gunmetal,steel,'#293643','#da9c52','#525a47','#d8d1a1','#b97739','#ba8c53']],
+  [2,['#92271f','#b52f20','#f06838','#86221c','#853026','#38283c','#555d50','#2e4747','#98a8af',
     '#76badd','#415877','#334863','#395473','#384756','#65798d','#684538','#254b70','#c3371c','#3471ad']],
   [3,['#97522e','#995229']],
   [4,['#793e12','#ffc45d']],
@@ -75,7 +75,10 @@ export function prepareModels(assets) {
   const loader = new T.BufferGeometryLoader();
   for (const rig of Object.values(rigs)) {
     for (const name of Object.keys(rig)) {
-      if (name === 'joints') continue;
+      if (name==='joints') {
+        rig.joints = rig.joints.map(point => new T.Vector3(...point));
+        continue;
+      }
       const geometry = loader.parse(rig[name]);
       geometry.computeVertexNormals();
       rig[name] = geometry;
@@ -99,8 +102,8 @@ function headgear(id, eye, variant) {
   const scout = id === 'scout', boss = id === 'boss';
   const helmet = id === 'ranger' || id === 'worker' || id === 'guard';
   const hood = id === 'hazmat' || id === 'ghost';
+  const {x,y,z} = eye.clone().multiplyScalar(1.12);
   if (!hood) for (const s of [-1,1]) {
-    const [x,y,z] = eye.map(v => v*1.12);
     if (!hero && !boss) {
       p.oval('#432a2c',s*x,y,.14,.088,.061,.045,0,s*.27,s*.21);
       p.oval('#ff3d15',s*x,y-.004,.158,.052,.025,.02,0,s*.25,s*.18);
@@ -601,7 +604,7 @@ export function weaponModel(kind, id) {
 function upperArms(rig,variant) {
   const mesh = rig.sleeve.clone();
   const pos = mesh.attributes.position;
-  const shoulder = new T.Vector3(...rig.joints[0]), elbow = new T.Vector3(...rig.joints[1]);
+  const [shoulder,elbow] = rig.joints;
   const axis = elbow.clone().sub(shoulder), center = new T.Vector3(), point = new T.Vector3();
   const bulk = {titan:.95,butcher:.72,colossus:.87,twins:.47,queen:.21}[variant] ?? .25;
   for (let i=0;i<pos.count;i++) {
@@ -640,6 +643,44 @@ function legArmor(hero,slim) {
   pad.plate(gunmetal,[[-.068,.048],[0,.077],[.068,.048],[.049,-.045],[0,-.071],[-.049,-.045]],.018,.009,0,.182);
   pad.box(hero.trim,0,.012,.201,.078,.016,.006);
   return {upper:upper.mesh(detail),lower:lower.mesh(detail),pad:pad.mesh(detail)};
+}
+
+function gauntlet(hero,variant,length) {
+  const p = new Gear();
+  if (hero) {
+    const end = length-.048;
+    p.rod(leather,[0,end-.158,0],[0,end,0],.166,.118);
+    p.drum(ink,0,end-.159,0,.178,.032,.178);
+    p.drum(ink,0,end-.036,0,.148,.032,.148);
+    p.drum(hero.trim,0,end-.133,0,.171,.016,.171);
+  } else if (variant==='queen') {
+    p.oval('#883976',0,length,0,.135,.205,.117);
+    for (let j=-1;j<=1;j++) {
+      p.rod('#ffc7ed',[j*.036,length+.045,0],[j*.07,length+.206-.04*Math.abs(j),.046],.045,.002);
+    }
+  } else {
+    const heavy = variant==='colossus', claws = variant==='twins';
+    const width = heavy ? .29 : claws ? .165 : .231;
+    const metal = heavy ? '#395473' : '#684538';
+    p.rod(metal,[0,.02,0],[0,length,0],width,width*.85);
+    for (let j=0;j<3;j++) {
+      const d = width*(1.13-j*.045);
+      p.drum(heavy && j===1 ? '#68efff' : gunmetal,0,.087+j*.09,0,d,.046,d);
+    }
+    p.oval(metal,0,length+.061,0,width*1.22,.297,width*1.18);
+    for (let i=-1;i<=1;i++) {
+      p.oval(gunmetal,i*width*.335,length+.136,.016,width*.47,.157,width*.85);
+      if (variant!=='butcher') p.rod(claws ? '#e8b866' : steel,[i*width*.33,length+.151,0],
+        [i*width*.421,length+(claws ? .426 : .278),.037],.076,.008);
+    }
+    if (variant==='butcher') {
+      p.box(steel,0,length+.427,0,.314,.56,.052);
+      p.box('#cdc8b6',.146,length+.427,0,.066,.562,.056);
+      p.box('#852d21',0,length+.686,0,.31,.048,.053);
+      for (const y of [.246,.593]) p.rod(ink,[-.095,length+y,-.03],[-.095,length+y,.03],.035);
+    }
+  }
+  return p.mesh(detail);
 }
 
 function build(id,outfit,variant) {
@@ -702,10 +743,13 @@ function build(id,outfit,variant) {
     arms.setAttribute('color',new T.Float32BufferAttribute(stains,3));
     skinMaterial.vertexColors = true;
   }
-  return {rig,head,gear:equipment(id,hero,outfit,variant),guns:{},armor:hero && legArmor(hero,rig===rigs.female), meshes:[
-    [geometry,clothing], [rig.boots,material('boots','#cebfaa')],
-    [arms,skinMaterial]
-  ]};
+  const [,elbow,wrist] = rig.joints;
+  return {
+    joints:rig.joints,head,gear:equipment(id,hero,outfit,variant),guns:{},
+    armor:hero && legArmor(hero,rig===rigs.female),
+    guard:(hero || boss) && gauntlet(hero,variant,wrist.distanceTo(elbow)),
+    meshes:[[geometry,clothing],[rig.boots,material('boots','#cebfaa')],[arms,skinMaterial]]
+  };
 }
 
 function bone(parent, point) {
@@ -892,13 +936,12 @@ function accessory(kind) {
 export function character(id, preview=false, outfit=0, variant) {
   const key = `${id}:${outfit}:${id==='boss' ? variant : ''}`;
   if (!cache.has(key)) cache.set(key,build(id,outfit,variant));
-  const template = cache.get(key);
-  const {rig,head,gear,armor,meshes,guns} = template;
+  const {joints,head,gear,armor,guard,meshes,guns} = cache.get(key);
   const human = !!fighters[id];
   const root = new T.Group(), body = new T.Group(), close = new T.Group();
   root.add(body);
   body.add(close);
-  const [shoulder,elbow,wrist,hip,knee,,center,ankle] = rig.joints.map(point => new T.Vector3(...point));
+  const [shoulder,elbow,wrist,hip,knee,,center,ankle] = joints;
   const base = bone(close,new T.Vector3()), chest = bone(base,new T.Vector3(0,1.44,0));
   const bones = [base,chest];
   const parts = {body,chest,head:head.clone()};
@@ -942,55 +985,10 @@ export function character(id, preview=false, outfit=0, variant) {
       shin.add(bottom,pad);
     }
     const arm = {upper,lower,origin,forearm:wrist.clone().sub(elbow).multiply(mirror)};
-    if (human && !template.gauntlet) {
-      const guard = new Gear();
-      const end = arm.forearm.length()-.048;
-      guard.rod(leather,[0,end-.158,0],[0,end,0],.166,.118);
-      guard.drum(ink,0,end-.159,0,.178,.032,.178);
-      guard.drum(ink,0,end-.036,0,.148,.032,.148);
-      guard.drum(outfits[outfit].trim ?? fighters[id].trim,0,end-.133,0,.171,.016,.171);
-      template.gauntlet = guard.mesh(detail);
-    }
-    if (variant==='queen' && !template.gauntlet) {
-      const claw = new Gear();
-      const length = arm.forearm.length();
-      claw.oval('#883976',0,length,0,.135,.205,.117);
-      for (let j=-1;j<=1;j++) {
-        claw.rod('#ffc7ed',[j*.036,length+.045,0],[j*.07,length+.206-.04*Math.abs(j),.046],.045,.002);
-      }
-      template.gauntlet = claw.mesh(detail);
-    }
-    if (id==='boss' && !template.gauntlet) {
-      const fist = new Gear();
-      const length = arm.forearm.length();
-      const heavy = variant==='colossus', claws = variant==='twins';
-      const width = heavy ? .29 : claws ? .165 : .231;
-      const metal = heavy ? '#395473' : '#684538';
-      fist.rod(metal,[0,.02,0],[0,length,0],width,width*.85);
-      for (let j=0;j<3;j++) {
-        const d = width*(1.13-j*.045);
-        fist.drum(heavy && j===1 ? '#68efff' : gunmetal,0,.087+j*.09,0,d,.046,d);
-      }
-      fist.oval(metal,0,length+.061,0,width*1.22,.297,width*1.18);
-      for (let i=-1;i<=1;i++) {
-        fist.oval(gunmetal,i*width*.335,length+.136,.016,width*.47,.157,width*.85);
-        if (variant!=='butcher') fist.rod(claws ? '#e8b866' : steel,[i*width*.33,length+.151,0],
-          [i*width*.421,length+(claws ? .426 : .278),.037],.076,.008);
-      }
-      template.gauntlet = fist.mesh(detail);
-      if (variant==='butcher') {
-        const blade = new Gear();
-        blade.box(steel,0,length+.427,0,.314,.56,.052);
-        blade.box('#cdc8b6',.146,length+.427,0,.066,.562,.056);
-        blade.box('#852d21',0,length+.686,0,.31,.048,.053);
-        for (const y of [.246,.593]) blade.rod(ink,[-.095,length+y,-.03],[-.095,length+y,.03],.035);
-        template.gauntlet.add(blade.mesh(detail));
-      }
-    }
-    if (template.gauntlet) {
-      const gauntlet = template.gauntlet.clone();
-      gauntlet.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),arm.forearm.clone().normalize());
-      lower.add(gauntlet);
+    if (guard) {
+      const glove = guard.clone();
+      glove.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),arm.forearm.clone().normalize());
+      lower.add(glove);
     }
     bones.push(upper,lower,thigh,shin);
     parts[s] = {arm,thigh,shin,foot,pad};
@@ -1147,7 +1145,8 @@ export function pose(model, phase, {
   }
 }
 
-export function poseBoss(model,boss,attack) {
+export function poseBoss(model,boss) {
+  const {attack} = boss;
   const phase = boss.phase*boss.speed*1.5;
   const smooth = T.MathUtils.smoothstep;
   const age = boss.phase-(boss.slam ?? -1);

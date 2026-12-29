@@ -1,4 +1,5 @@
 export const pickupRadius = 1.1;
+export const acidAspect = .81;
 
 export const heroes = [
   {id:'ranger', name:'Гром', color:'#ffa52f', passive:'+20% урона', skill:'Артобстрел'},
@@ -12,13 +13,35 @@ export const outfits = [
   {name:'Штурм', coat:'#92271f', plate:'#38283c', trim:'#ff5533'}
 ];
 
+const rareWeapons = {
+  tesla:   {name:'Тесла-пушка', interval:.145, damage:2, volume:.64, color:'#60e3ff', power:'Длинная цепь'},
+  grenade: {name:'Гранатомёт', interval:.34, damage:4, volume:.51, color:'#ff8a28', power:'Кассеты'},
+  sniper:  {name:'Снайперская винтовка', interval:.29, damage:4.5, volume:.92, color:'#ffcc59', power:'Пробитие ×6'}
+};
+export const supplies = Object.keys(rareWeapons);
 export const weapons = {
-  rifle:   {name:'Автомат', interval:.12, power:'Пробитие', rapid:'Рикошет'},
-  shotgun: {name:'Дробовик', interval:.28, power:'Поджог', rapid:'Дуплет'},
-  minigun: {name:'Миниган', interval:.065, power:'Разрывные', rapid:'Разгон'},
-  tesla:   {name:'Тесла-пушка', interval:.145, color:'#60e3ff', power:'Длинная цепь'},
-  grenade: {name:'Гранатомёт', interval:.34, color:'#ff8a28', power:'Кассеты'},
-  sniper:  {name:'Снайперская винтовка', interval:.29, color:'#ffcc59', power:'Пробитие ×6'}
+  rifle:   {name:'Автомат', interval:.12, damage:1, volume:.51, power:'Пробитие', rapid:'Рикошет'},
+  shotgun: {name:'Дробовик', interval:.28, damage:1, volume:.85, power:'Поджог', rapid:'Дуплет'},
+  minigun: {name:'Миниган', interval:.065, damage:1, volume:.38, power:'Разрывные', rapid:'Разгон'},
+  ...rareWeapons
+};
+
+export const chargeBonus = 20;
+export const boostSeconds = 8;
+export const boosts = {
+  recruit: {amount:'+1', label:'БОЕЦ', color:'#27cdff'},
+  double:  {amount:'×2', label:'ОТРЯД', color:'#ac72ff'},
+  power:   {amount:'+1', label:'УРОН', color:'#ff9250'},
+  rapid:   {amount:'+35%', label:'ТЕМП', color:'#ffe14d'},
+  heal:    {amount:'+1', label:'ЖИЗНЬ', color:'#56efa2'},
+  slow:    {amount:'−20%', label:'ТЕМП', color:'#ff2641', bad:true},
+  weaken:  {amount:'−1', label:'УРОН', color:'#ff2641', bad:true},
+  charge:  {amount:`+${chargeBonus}`, label:'ЗАРЯД', color:'#95e0ff'},
+  armor:   {amount:'+1', label:'БРОНЯ', color:'#bfa2ff'},
+  fury:    {amount:'+50%', label:`УРОН · ${boostSeconds} С`, color:'#ff6437'},
+  shells:  {amount:`${boostSeconds} С`, label:'ФУГАСЫ', color:'#fe55af'},
+  shotgun: {color:'#ef9346'}, minigun: {color:'#21d3c5'},
+  ...rareWeapons
 };
 
 export const bosses = {

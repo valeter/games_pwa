@@ -1,5 +1,5 @@
 import * as T from './vendor/three/three.module.min.js';
-import {pickupRadius,weapons} from './content.js';
+import {acidAspect,boosts,pickupRadius} from './content.js';
 import {Parts} from './mesh.js';
 import {survivor,waveToPlayer,weaponModel} from './models.js';
 import {helicopter} from './helicopter.js';
@@ -54,7 +54,7 @@ function acid(material) {
     for (let i=0;i<128;i++) {
       const a = i*Math.PI/64;
       const r = 95+9*Math.sin(5*a)+6*Math.cos(8*a)+3*Math.sin(15*a);
-      ctx.lineTo(r*Math.cos(a),r*.81*Math.sin(a));
+      ctx.lineTo(r*Math.cos(a),r*acidAspect*Math.sin(a));
     }
     ctx.fill();
     for (let i=0;i<48;i++) {
@@ -100,7 +100,7 @@ function build(prop,material,hero,outfit,bonus) {
     case 'acid': return acid(material);
     case 'survivor': return survivor(hero,outfit);
     default: {
-      const accent = bonus==='heal' ? '#51eb92' : bonus==='charge' ? '#84daff' : gold;
+      const accent = boosts[bonus]?.color ?? gold;
       p.box('#37515d',0,.46,0,1.37,.91,1.14);
       p.box('#192434',0,.57,0,1.43,.095,1.17);
       p.box('#58636b',0,.901,0,1.43,.129,1.19);
@@ -110,7 +110,10 @@ function build(prop,material,hero,outfit,bonus) {
         p.box('#bbc4c9',s*.455,.543,.641,.089,.133,.029);
         for (const d of [-1,1]) p.box('#192434',s*.663,.454,d*.525,.116,.901,.154);
       }
-      if (bonus==='heal') {
+      if (bonus==='armor') {
+        p.box(accent,0,.57,.6,.38,.29,.06);
+        p.box(accent,0,.425,.6,.265,.265,.06,0,0,Math.PI/4);
+      } else if (bonus==='heal') {
         p.box(accent,0,.51,.6,.149,.49,.063);
         p.box(accent,0,.51,.6,.49,.149,.063);
       } else if (bonus==='charge') {
@@ -163,7 +166,6 @@ export function roadObjects(scene) {
         plane.userData.fly(m,x,z,t,aspect);
       }
       if (prop==='acid') {
-        m.rotation.y = Math.sin(x*5)*.8;
         m.children[1].scale.y = 1+.43*Math.sin(t*9+x);
       }
       if (prop==='survivor') waveToPlayer(m,t,Math.atan2(g.x-x,z+4));
@@ -173,7 +175,7 @@ export function roadObjects(scene) {
         gun.rotation.set(.16,t*2,.24,'ZXY');
       }
       if (!weapon && prop!=='survivor' && prop!=='crate') continue;
-      const color = weapons[weapon]?.color ?? (prop==='survivor' ? '#3dff9d' : p.bonus==='heal' ? '#61ff96' : '#95e0ff');
+      const color = boosts[weapon ?? p.bonus]?.color ?? '#3dff9d';
       const halo = take('halo',() => new T.Mesh(ring,new T.MeshBasicMaterial({toneMapped:false})));
       halo.rotation.x = -Math.PI/2;
       halo.material.color.set(color).lerp(white,.15+.15*Math.sin(t*7));

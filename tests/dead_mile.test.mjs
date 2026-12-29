@@ -262,7 +262,70 @@ for (const kind of ['wall','acid']) {
   });
 }
 
+test('Лужа задевает героя один раз и обоих наступивших напарников даже при неуязвимости', () => {
+  const run = arena({hero:'ghost',perks:['armor','magnet']});
+  run.random = () => 0;
+  run.immune = 1;
+  run.count = 5;
+  run.props.push({prop:'acid',x:0,z:1.75});
+  const hits = [];
+  let summary;
+  for (let i=0;i<60;i++) step(run,1/60,(type,data) => {
+    if (type==='hurt') hits.push(data.x);
+    if (type==='poison') summary = data;
+  });
+  assert.deepEqual(hits.sort(),[-1,0,1]);
+  assert.deepEqual(summary,{losses:2,wounded:true});
+  assert.equal(run.hp,2);
+  assert.ok(run.protected);
+  assert.deepEqual(run.slots.slice(0,run.count).sort(),[0,3,4]);
+});
+
+test('Резерв спасает героя на последней жизни один раз, следующая лужа смертельна', () => {
+  const run = arena({perks:['rescue']});
+  run.hp = 1;
+  run.props.push({prop:'acid',x:0,z:1},{prop:'acid',x:0,z:5});
+  assert.ok(tick(run,35).includes('evade'));
+  assert.equal(run.hp,1);
+  assert.ok(!run.rescue);
+  tick(run,25);
+  assert.equal(run.loss,'acid');
+});
+
+test('После прохода героя в лужу можно войти сбоку вторым рядом', () => {
+  const run = arena();
+  run.count = 3;
+  run.slots = [0,4,1,3,2];
+  run.props.push({prop:'acid',x:3.6,z:.02});
+  tick(run,13);
+  assert.equal(run.count,3);
+  run.target = 1;
+  assert.equal(tick(run,30).filter(type => type==='hurt').length,1);
+  assert.equal(run.hp,3);
+  assert.deepEqual(run.slots.slice(0,run.count),[0,1]);
+});
+
+test('Лужу по центру можно обойти всем отрядом', () => {
+  const run = arena();
+  run.count = 5;
+  run.props.push({prop:'acid',x:0,z:9});
+  run.target = edge;
+  assert.ok(!tick(run,145).includes('hurt'));
+  assert.ok(run.props[0].passed);
+});
+
 for (const side of [-1,1]) {
+  test(`Лужа ${side}: погибают бойцы обеих шеренг на одной стороне, герой цел`, () => {
+    const run = arena();
+    run.count = 5;
+    run.props.push({prop:'acid',x:side*1.6,z:2});
+    tick(run,60);
+    assert.equal(run.count,3);
+    assert.equal(run.hp,3);
+    const xs = Array.from({length:run.count},(_,i) => position(run,i).x);
+    assert.deepEqual(new Set(xs),new Set([0,-side,-2*side]));
+  });
+
   test(`Автомобиль ${side}: у бампера один взрыв, две ближайшие потери, отряд продолжает бежать прямо`, () => {
     const run = arena();
     const car = {prop:'car',x:side*3.25,z:3.05};
@@ -1161,6 +1224,83 @@ test('Ворота обещают и дают 20 единиц заряда', () 
   assert.equal(run.charge,20);
 });
 
+for (const endless of [false,true]) {
+  test(`${endless ? 'Выживание' : 'Этапы'}: первый выбор фиксирован, дальше при одинаковом отряде разные усиления`, () => {
+    const alternatives = new Set();
+    for (let seed=1;seed<=60;seed++) {
+      const run = newRun(1,0,seeded(seed),{endless});
+      assert.deepEqual(new Set(run.gate.options),new Set(['recruit','power']));
+      takeGate(run,'recruit');
+      alternatives.add(run.gate.options.find(option => !['shotgun','minigun'].includes(option)));
+    }
+    for (const key of ['double','power','rapid']) assert.ok(alternatives.has(key));
+  });
+}
+
+test('В выживании на пределе усилений можно сохранить редкое оружие, заряд и броня не повторяются', () => {
+  const offers = new Set();
+  for (let seed=1;seed<=60;seed++) {
+    const run = newRun(1,0,seeded(seed),{endless:true});
+    Object.assign(run,{distance:1100,level:5,wave:60,passed:25,count:5,weapon:'sniper',
+      power:5,rate:2.4,charge:skillCharge,protected:true});
+    for (let i=0;i<5;i++) {
+      takeGate(run,'fury');
+      const {options} = run.gate;
+      assert.notEqual(options[0],options[1]);
+      assert.ok(options.some(key => key==='fury' || key==='shells'));
+      assert.ok(!run.props.some(p => p.weapon && options.includes(p.weapon)));
+      for (const key of options) offers.add(key);
+    }
+    for (const p of run.props) {
+      if (p.weapon) assert.notEqual(p.weapon,'sniper');
+      if (p.prop==='crate') assert.ok(['fury','shells'].includes(p.bonus));
+    }
+  }
+  for (const key of ['power','rapid','charge','armor','recruit','heal','sniper']) assert.ok(!offers.has(key));
+  for (const key of ['fury','shells','tesla','grenade']) assert.ok(offers.has(key));
+});
+
+test('Порог урона открывает новые улучшения на 690 и 1150 м только в выживании', () => {
+  const run = newRun(1,0,seeded(),{endless:true});
+  run.wave = 70;
+  run.power = 4;
+  for (const [distance,power] of [[680,4],[690,5],[1140,5],[1150,6]]) {
+    run.distance = distance;
+    run.level = Math.floor(distance/finish)+1;
+    takeGate(run,'power');
+    assert.equal(run.power,power);
+  }
+  const stage = newRun(12,0,seeded());
+  stage.power = 4;
+  takeGate(stage,'power');
+  assert.equal(stage.power,4);
+});
+
+test('При полном заряде ящик даёт фугасы, на пределе урона ворота усиливают выстрелы на 8 секунд', () => {
+  const run = newRun(1,0,seeded(),{endless:true});
+  run.enemies = [];
+  run.wave = 11;
+  run.power = 4;
+  run.charge = skillCharge;
+  run.props.push({prop:'crate',bonus:'charge',x:0,z:0});
+  takeGate(run,'power');
+  const shot = round => {
+    run.cooldown = 0;
+    run.round = round-1;
+    tick(run);
+    return run.bullets.at(-1);
+  };
+  assert.ok(!shot(2).explosive);
+  tick(run,450);
+  const boosted = shot(3);
+  assert.ok(boosted.explosive);
+  tick(run,30);
+  const normal = shot(6);
+  assert.ok(!normal.explosive);
+  assert.equal(boosted.power,normal.power*1.5);
+  assert.equal(normal.power,4.8);
+});
+
 for (const roll of [.29,.3,.85]) {
   test(`Оружие во вторых и четвёртых воротах, вероятность штрафа 30%: ${roll}`, () => {
     const run = newRun(1,0,() => roll);
@@ -1377,7 +1517,7 @@ test('Щупальца Прародительницы двигаются вок�
   assert.equal(start.length,6);
   const rotations = accessory.children.map(arm => arm.quaternion.clone());
   for (const [phase,time] of [[.5,.9],[1.2,.2],[1.4,0]]) {
-    poseBoss(model,{kind:'queen',phase,speed:1.41,hit:0},{time,start:.5});
+    poseBoss(model,{kind:'queen',phase,speed:1.41,hit:0,attack:{time,start:.5}});
     roots().forEach((root,i) => {
       assert.ok(root.distanceTo(start[i])<1e-6);
       assert.ok(Math.abs(root.x)<.2 && root.z>-.16 && root.z<0);
@@ -1395,14 +1535,14 @@ test('Пластины Колосса исчезают после пробити
   const hp = boss.hp;
   assert.equal(boss.kind,'colossus');
   assert.ok(boss.armor>0);
-  poseBoss(model,boss,boss.attack);
+  poseBoss(model,boss);
   assert.ok(accessory.visible);
   boss.armor = 1;
   boss.z = 2;
   run.count = 1;
   run.cooldown = 0;
   assert.ok(tick(run).includes('break'));
-  poseBoss(model,boss,boss.attack);
+  poseBoss(model,boss);
   assert.equal(accessory.visible,false);
   assert.ok(Math.abs(boss.hp-(hp-.2))<1e-6);
 });
@@ -1490,14 +1630,14 @@ test('Титан замахивается до удара, затем присе
   const boss = character('boss');
   const {body,chest} = boss.userData.parts;
   for (let i=0;i<31;i++) step(run,1/60);
-  poseBoss(boss,run.boss,run.attack);
+  poseBoss(boss,run.boss);
   const raised = chest.rotation.x;
   strike(run);
-  poseBoss(boss,run.boss,run.attack);
+  poseBoss(boss,run.boss);
   assert.ok(chest.rotation.x > raised+1);
   const low = body.position.y;
   for (let i=0;i<37;i++) step(run,1/60);
-  poseBoss(boss,run.boss,run.attack);
+  poseBoss(boss,run.boss);
   assert.ok(body.position.y > low+.2);
 });
 
@@ -1547,12 +1687,28 @@ test('Волны ускоряются, замах сокращается, при
   assert.equal(hp.size,5);
 });
 
+test('Контратака длится секунду и требует вывести из полосы всех бойцов', () => {
+  for (const target of [2.7,edge]) {
+    const run = bossFight(12);
+    run.target = target;
+    run.protected = true;
+    strike(run);
+    run.cooldown = 0;
+    tick(run);
+    assert.equal(run.bullets[0].power,target===edge ? 1.2*1.5 : 1.2);
+    tick(run,60);
+    run.cooldown = 0;
+    tick(run);
+    assert.equal(run.bullets.at(-1).power,1.2);
+  }
+});
+
 for (const dodge of [true, false]) {
-  test(dodge ? 'Отряд проходит этап с уклонениями' : 'Удары босса убивают неподвижного бойца', () => {
-    const run = newRun(1, 0, seeded(30));
+  test(`Мясник на 12-м этапе: ${dodge ? 'победа с контратаками' : 'неподвижный отряд погибает'}`, () => {
+    const run = newRun(12,0,seeded());
+    Object.assign(run,{distance:finish,wave:11,gate:null,enemies:[],count:4,weapon:'tesla',power:2,rate:1.35});
     const hits = [];
-    for (let i=0; i<60*120 && run.status === 'playing'; i++) {
-      if (run.time>3 && !run.boss) run.target = 2.65*Math.sin(run.time*2.7);
+    for (let i=0; i<60*20 && run.status === 'playing'; i++) {
       if (dodge && run.attack) run.target = run.attack.x < 0 ? edge : -edge;
       step(run, 1/60, (event,data) => {
         if (event === 'hurt' && data.reason === 'boss') hits.push([run.count,run.hp]);
@@ -1562,15 +1718,26 @@ for (const dodge of [true, false]) {
     assert.deepEqual(hits,dodge ? [] : [[3,3],[2,3],[1,3],[1,2],[1,1],[1,0]]);
     assert.equal(run.status, dodge ? 'won' : 'lost');
     assert.equal(dodge ? run.boss.hp : run.hp, 0);
-    assert.ok(run.kills > 240);
-    const {time,score} = run;
-    step(run,1/60);
-    assert.equal(run.time,time);
-    assert.equal(run.score,score);
-    const next = newRun(2,score,seeded());
-    assert.equal(next.score,score);
-    assert.equal(next.hp,3);
-    assert.equal(next.count,1);
-    assert.equal(next.boss,null);
   });
 }
+
+test('Полный первый этап: победа, остановка симуляции и переход дальше с очками', () => {
+  const run = newRun(1,0,seeded(30));
+  for (let i=0;i<60*65 && run.status==='playing';i++) {
+    if (run.time>3 && !run.boss) run.target = 2.65*Math.sin(run.time*2.7);
+    if (run.attack) run.target = run.attack.x<0 ? edge : -edge;
+    step(run,1/60);
+  }
+  assert.equal(run.status,'won');
+  assert.ok(run.kills>240);
+  const {time,score} = run;
+  step(run,1/60);
+  assert.equal(run.time,time);
+  assert.equal(run.score,score);
+  const next = continueRun(run);
+  assert.equal(next.level,2);
+  assert.equal(next.score,score);
+  assert.equal(next.hp,3);
+  assert.equal(next.count,1);
+  assert.equal(next.boss,null);
+});

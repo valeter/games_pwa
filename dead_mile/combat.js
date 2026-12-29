@@ -70,7 +70,6 @@ function damage(g,emit,e,power,tracer=false) {
     g.bosses = g.bosses.filter(b => b!==e);
     if (g.bosses.length) g.boss = g.bosses[0];
     else {
-      g.attack = null;
       g.status = 'won';
       g.enemies = [];
     }
@@ -147,17 +146,20 @@ export function rate(g) {
   return g.rate*(g.hero==='scout' ? 1.25 : 1)*boost;
 }
 
+function shotTargets(g) {
+  return g.enemies.concat(g.props.filter(p => p.hp>0 && !p.passed));
+}
+
 function shoot(g,emit) {
   const gun = weapons[g.weapon];
   const spread = g.weapon==='shotgun' ? 2 : 0;
   const aim = (.099-.024*Math.min(1,Math.max(0,g.distance-16)/85))*(g.cards.includes('sight') ? 1.15 : 1);
   const tempo = rate(g);
-  const multiplier = g.weapon==='sniper' ? 4.5 : g.weapon==='grenade' ? 4 : g.weapon==='tesla' ? 2 : 1;
-  const power = g.power*multiplier*(g.hero==='ranger' ? 1.2 : 1);
-  const salvo = g.cards.includes('salvo') && (g.round+1)%10===0;
+  const power = g.power*gun.damage*(g.hero==='ranger' ? 1.2 : 1)*(g.furyUntil>g.time ? 1.5 : 1);
+  const salvo = (g.cards.includes('salvo') && (g.round+1)%10===0) || (g.shellsUntil>g.time && (g.round+1)%3===0);
   const explosive = g.weapon==='minigun' && g.power>1 && (g.round+1)%8===0;
-  const tracerEvery = g.weapon==='minigun' ? Math.ceil(3*tempo) : spread || gun.color ? 1 : Math.ceil(tempo);
-  const targets = g.enemies.concat(g.props.filter(p => p.hp>0 && !p.passed));
+  const tracerEvery = g.weapon==='minigun' ? Math.ceil(3*tempo) : g.weapon==='rifle' ? Math.ceil(tempo) : 1;
+  const targets = shotTargets(g);
   g.volley = [];
   for (const e of targets) e.incoming = 0;
   for (const b of g.bullets) {
@@ -248,7 +250,7 @@ export function combat(g,dt,emit,travel) {
       e.burn -= dt;
     }
   }
-  const targets = g.enemies.concat(g.props.filter(p => p.hp>0 && !p.passed));
+  const targets = shotTargets(g);
   const shields = targets.filter(e => e.special==='shield' && e.armor>0);
   for (const b of g.bullets) {
     b.z += dt*bulletSpeed;

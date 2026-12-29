@@ -1,6 +1,6 @@
-import {bosses, cards, pickupRadius, places, weapons} from './content.js';
-import {addCharge, combat, position, runSpeed, slowScale, spawnMinions, timeScale} from './combat.js';
-export {heroes, weapons} from './content.js';
+import {acidAspect, boostSeconds, bosses, cards, chargeBonus, pickupRadius, places, supplies, weapons} from './content.js';
+import {addCharge, combat, position, runSpeed, skillCharge, slowScale, spawnMinions, timeScale} from './combat.js';
+export {boosts, heroes, weapons} from './content.js';
 export {bulletSpeed, position, runSpeed} from './combat.js';
 
 const infected = {
@@ -13,25 +13,15 @@ const infected = {
 };
 const types = Object.keys(infected);
 export const randomZombie = (random = Math.random) => types[Math.floor(random()*types.length)];
-const chargeBonus = 20;
-export const boosts = {
-  recruit: {amount:'+1', label:'БОЕЦ', color:'#27cdff'},
-  double:  {amount:'×2', label:'ОТРЯД', color:'#ac72ff'},
-  power:   {amount:'+1', label:'УРОН', color:'#ff9250'},
-  rapid:   {amount:'+35%', label:'ТЕМП', color:'#ffe14d'},
-  heal:    {amount:'+1', label:'ЖИЗНЬ', color:'#56efa2'},
-  slow:    {amount:'−20%', label:'ТЕМП', color:'#ff2641', bad:true},
-  weaken:  {amount:'−1', label:'УРОН', color:'#ff2641', bad:true},
-  charge:  {amount:`+${chargeBonus}`, label:'ЗАРЯД', color:'#95e0ff'},
-  armor:   {amount:'+1', label:'БРОНЯ', color:'#bfa2ff'},
-  shotgun: {color:'#ef9346'}, minigun: {color:'#21d3c5'}
-};
+const maxRate = 2.4;
+const pick = (g,items) => items[Math.floor(g.random()*items.length)];
 
 export const edge = 4.65;
 export const finish = 230;
 export const breachLimit = 5;
+// С 690 м каждые две локации открывается ещё одна ступень урона.
+const maxPower = g => 4+(g.endless ? Math.max(0,Math.floor((g.distance/finish-1)/2)) : 0);
 const specials = ['bomb','shield','jumper','spitter','caller','mutant'];
-const supplies = ['tesla','grenade','sniper'];
 const clamp = (x,max) => Math.max(-max,Math.min(max,x));
 // Мясник отстаёт при замахе, затем рывком догоняет расчётную позицию.
 function windupOffset(boss) {
@@ -53,11 +43,14 @@ export function newRun(level=1,score=0,random=Math.random,{hero='ranger',endless
     protected:perks.includes('armor'),rescue:perks.includes('rescue'),
     distance:0,time:0,kills:0,breaches:0,status:'playing',
     x:0,target:0,hp:3,immune:0,count:1,power:1,rate:1,cooldown:0,
-    weapon:'rifle',round:0,streak:0,volley:[],slots:[0,1,2,3,4],
-    enemies:[],bullets:[],props:[],wave:0,gate:null,passed:0,boss:null,bosses:[],attack:null
+    weapon:'rifle',round:0,streak:0,volley:[],slots:[0,1,2,3,4],furyUntil:0,shellsUntil:0,
+    enemies:[],bullets:[],props:[],wave:0,gate:null,passed:0,boss:null,bosses:[],
+    get attack() {
+      if (this.status!=='playing') return null;
+      return this.bosses.find(b => b.attack)?.attack ?? null;
+    }
   };
   wave(g);
-  g.firstWeapon = random()<.5 ? 'shotgun' : 'minigun';
   nextGate(g);
   g.specialOffset = Math.floor(random()*specials.length);
   return g;
@@ -93,6 +86,23 @@ function scenery(g) {
   }
 }
 
+const powerBonus = g => g.power<maxPower(g) ? 'power' : 'fury';
+const rateBonus = g => g.rate<maxRate ? 'rapid' : 'shells';
+const recruits = choice => choice==='recruit' || choice==='double';
+
+function supplyWeapon(g) {
+  const incoming = g.props.find(p => p.weapon && p.z>0)?.weapon;
+  return pick(g,supplies.filter(key => key!==g.weapon && key!==incoming));
+}
+
+function support(g) {
+  const options = [];
+  if (g.hp<3) options.push('heal');
+  else if (!g.protected) options.push('armor');
+  if (g.charge<=skillCharge-chargeBonus) options.push('charge');
+  return options;
+}
+
 // Два бонуса на пять ворот. Между ними 86 м и автомобиль.
 function afterGate(g,choice) {
   const index = g.passed%5;
@@ -102,17 +112,17 @@ function afterGate(g,choice) {
     g.props.push({prop:'car',x:side*3.25,z:20});
     return;
   }
-  const bonus = {x:side*2.7,z:22};
-  const recruited = choice==='recruit' || choice==='double';
+  const at = {x:side*2.7,z:22};
+  const recruited = recruits(choice);
   if (index===2) g.weaponGate = g.random()<.5 ? 2 : 4;
   if (index===g.weaponGate) {
     const prop = !recruited && g.random()<.5 ? 'air' : 'supply';
-    const weapon = supplies[Math.floor(g.random()*supplies.length)];
-    g.props.push({...bonus,prop,weapon});
+    g.props.push({...at,prop,weapon:supplyWeapon(g)});
   } else if (!recruited && g.count<5 && g.random()<.5) {
-    g.props.push({...bonus,prop:'survivor'});
+    g.props.push({...at,prop:'survivor'});
   } else {
-    g.props.push({...bonus,prop:'crate',bonus:g.random()<.5 ? 'heal' : 'charge'});
+    const bonus = pick(g,[powerBonus(g),rateBonus(g),...support(g)]);
+    g.props.push({...at,prop:'crate',bonus});
   }
 }
 
@@ -159,39 +169,56 @@ function wave(g) {
   g.wave++;
 }
 
+function gateOptions(g) {
+  const index = g.passed%5;
+  if (!index) g.firstWeapon = pick(g,['shotgun','minigun'].filter(key => key!==g.weapon));
+  if (!g.passed) return ['recruit','power'];
+
+  let gun;
+  if (index===1) gun = g.firstWeapon;
+  if (index===3) gun = g.firstWeapon==='shotgun' ? 'minigun' : 'shotgun';
+  if (gun===g.weapon) gun = supplyWeapon(g);
+
+  const team = g.count===2 ? 'double' : 'recruit';
+  const pool = [powerBonus(g),rateBonus(g)];
+  if (g.count<5) pool.push(team);
+  // Слабому отряду даём пополнение, владельцу редкого оружия — выбор без штрафа.
+  const penalty = (!gun || !supplies.includes(g.weapon)) && g.random()<.3;
+  const first = gun ?? (g.count<=2 ? team : pick(g,pool));
+  if (penalty) return [first,g.power>1 && g.random()<.5 ? 'weaken' : 'slow'];
+
+  if (g.power>1 && g.count>=3) pool.push(...support(g));
+  if (!gun && g.power>=maxPower(g) && g.rate>=maxRate) pool.push(supplyWeapon(g));
+  return [first,pick(g,pool.filter(key => key!==first))];
+}
+
 function nextGate(g) {
   if (!g.endless && g.passed===5) return;
-  const index = g.passed%5;
-  const team = index%2 && g.count===2 ? 'double' : 'recruit';
-  const upgrade = index && index%2===0 && g.count<5 ? 'rapid' : 'power';
-  const options = [g.count<5 ? team : 'rapid',g.hp<3 && index>=2 ? 'heal' : upgrade];
-  if (g.rate>=2.4) {
-    if (options[0]==='rapid') options[0] = 'charge';
-    if (options[1]==='rapid') options[1] = 'armor';
-  }
-  if (options[1]==='power' && g.power>=4) options[1] = 'armor';
-  if (index===1) options[1] = g.firstWeapon;
-  if (index===3) options[0] = g.firstWeapon==='shotgun' ? 'minigun' : 'shotgun';
-  if (g.passed && g.random()<.3) {
-    const side = weapons[options[0]] ? 1 : weapons[options[1]] ? 0 : Math.floor(g.random()*2);
-    options[side] = g.power>1 && g.random()<.5 ? 'weaken' : 'slow';
-  }
+  const options = gateOptions(g);
   if (g.random()<.5) options.reverse();
   g.gate = {z:28+43*g.passed-g.distance,options};
 }
 
 function boost(g,choice,emit,at=position(g,0)) {
+  // Пока видны ворота, ящик или убийства могут заполнить шкалу.
+  if ((choice==='heal' && g.hp===3) || (recruits(choice) && g.count===5)) choice = 'armor';
+  if (choice==='charge' && g.charge===skillCharge) choice = 'shells';
+  if (choice==='armor' && g.protected) choice = 'fury';
+  if (choice==='power') choice = powerBonus(g);
+  if (choice==='rapid') choice = rateBonus(g);
   if (weapons[choice]) {
     g.weapon = choice;
     g.cooldown = g.streak = 0;
   } else switch (choice) {
-    case 'recruit': g.count = Math.min(5,g.count+1); break;
+    case 'recruit': g.count++; break;
     case 'double': g.count = Math.min(5,g.count*2); break;
-    case 'power': g.power = Math.min(4,g.power+1); break;
-    case 'rapid': g.rate = Math.min(2.4,g.rate+.35); break;
+    case 'power': g.power++; break;
+    case 'rapid': g.rate = Math.min(maxRate,g.rate+.35); break;
+    case 'fury': g.furyUntil = g.time+boostSeconds; break;
+    case 'shells': g.shellsUntil = g.time+boostSeconds; break;
     case 'slow': g.rate *= .8; break;
     case 'weaken': g.power = Math.max(1,g.power-1); break;
-    case 'heal': g.hp = Math.min(3,g.hp+1); break;
+    case 'heal': g.hp++; break;
     case 'armor': g.protected = true; break;
     case 'charge': addCharge(g,chargeBonus,emit); break;
   }
@@ -206,13 +233,13 @@ function lose(g,reason) {
 }
 
 function hitPlayer(g,emit,reason,member=0) {
-  if (g.protected || (reason!=='breach' && g.hero==='ghost' && g.random()<.15)) {
+  if (reason!=='acid' && (g.protected || (reason!=='breach' && g.hero==='ghost' && g.random()<.15))) {
     emit('evade',g.protected ? 'Броня' : 'Уклонение');
     g.protected = false;
     g.immune = .8;
     return;
   }
-  const victim = reason==='car' ? member : member || g.count-1;
+  const victim = reason==='car' || reason==='acid' ? member : member || g.count-1;
   const ally = victim>0;
   const at = position(g,victim);
   if (ally) {
@@ -255,20 +282,47 @@ function passCar(g,car,emit) {
   emit('blast',{x:car.x,z:car.z,radius:4.7,car:true,losses:before-g.count});
 }
 
+// Ближайшая точка пути за тик, включая касание по касательной.
+function distanceSq(dx,dz,shift,travel) {
+  const lengthSq = shift*shift+travel*travel;
+  const t = lengthSq ? Math.max(0,Math.min(1,(dx*shift+dz*travel)/lengthSq)) : 0;
+  return (dx-t*shift)**2+(dz-t*travel)**2;
+}
+
+function passAcid(g,p,travel,shift,emit) {
+  const radius = 1.28;
+  if (p.z>radius*acidAspect) return;
+  const {count,hp} = g;
+  let passed = true;
+  // Идём с конца: погибшего заменяет уже проверенный боец.
+  for (let i=g.count-1;i>=0;i--) {
+    const {x,z} = position(g,i);
+    const dz = (z-p.z)/acidAspect;
+    if (dz<=radius) passed = false;
+    if (!i && p.heroHit) continue;
+    if (distanceSq(x-p.x,dz,shift,travel/acidAspect)>radius**2) continue;
+    if (!i) p.heroHit = true;
+    hitPlayer(g,emit,'acid',i);
+  }
+  if (g.count<count || g.hp<hp) {
+    p.losses = (p.losses ?? 0)+count-g.count;
+    p.wounded ||= g.hp<hp;
+    emit('poison',{losses:p.losses,wounded:p.wounded});
+  }
+  p.passed = passed;
+}
+
 function collect(g,p,travel,shift,emit) {
   // Край кольца плюс ширина шага от центра бойца до ботинка.
   const reach = (pickupRadius+.21)*(g.cards.includes('magnet') ? 2 : 1);
   if (p.z>reach) return;
-  const lengthSq = shift*shift+travel*travel;
   let closest = reach*reach, collector;
   let passed = true;
   for (let i=0;i<g.count;i++) {
     const at = position(g,i);
     const dx = at.x-p.x, dz = at.z-p.z;
     if (dz<=reach) passed = false;
-    // Проверяем весь путь за тик, включая касание по касательной.
-    const t = lengthSq ? Math.max(0,Math.min(1,(dx*shift+dz*travel)/lengthSq)) : 0;
-    const distance = (dx-t*shift)**2+(dz-t*travel)**2;
+    const distance = distanceSq(dx,dz,shift,travel);
     if (distance<=closest) {
       closest = distance;
       collector = {...at,slot:g.slots[i]};
@@ -276,8 +330,7 @@ function collect(g,p,travel,shift,emit) {
   }
   if (collector) {
     const bonus = p.prop==='survivor' ? 'recruit' : p.bonus;
-    const choice = p.weapon ?? (bonus==='heal' && g.hp===3 ? 'armor' : bonus);
-    boost(g,choice,emit,{...collector,from:{x:p.x,z:p.z}});
+    boost(g,p.weapon ?? bonus,emit,{...collector,from:{x:p.x,z:p.z}});
     p.used = true;
   }
   p.passed = passed;
@@ -287,12 +340,9 @@ function moveProps(g,travel,shift,emit) {
   for (const p of g.props) {
     p.z -= travel;
     if (p.passed || p.hp===0) continue;
-    if (p.prop==='car') {
-      passCar(g,p,emit);
-      if (!g.hp) break;
-      continue;
-    }
-    if (p.prop==='wall' || p.prop==='acid' || p.prop==='barrel') {
+    if (p.prop==='car') passCar(g,p,emit);
+    else if (p.prop==='acid') passAcid(g,p,travel,shift,emit);
+    else if (p.prop==='wall' || p.prop==='barrel') {
       if (p.z>0) continue;
       p.passed = true;
       if (p.prop!=='barrel' && Math.abs(g.x-p.x)<1.28 && g.immune<=0) hitPlayer(g,emit,p.prop);
@@ -331,26 +381,24 @@ function advanceBoss(g,boss,dt,emit) {
   if (attack) attack.time -= dt;
   const shift = windupOffset(boss)-offset;
   boss.z -= dt*boss.speed-shift;
-  const target = boss.lane ? boss.lane*2.6 : (boss.attack?.x ?? g.x);
+  const target = boss.lane ? boss.lane*2.6 : (attack?.x ?? g.x);
   boss.x += clamp(target-boss.x,dt*(shift<0 ? 8 : 1.25));
   boss.hit -= dt;
   const remaining = timeToContact(boss);
   if (remaining<=0) {
     boss.slam = boss.phase;
     emit('slam',{x:boss.x,distance:boss.z});
-    g.attack = boss.attack = null;
+    boss.attack = null;
     lose(g,'overrun');
   } else if (attack?.fatal) attack.time = remaining;
   else if (attack) {
     if (attack.time<=0) {
-      for (let i=g.count-1;i>=0;i--) {
-        if (Math.abs(position(g,i).x-attack.x)<=attack.width) {
-          hitPlayer(g,emit,'boss',i);
-          break;
-        }
-      }
+      let victim = g.count-1;
+      while (victim>=0 && Math.abs(position(g,victim).x-attack.x)>attack.width) victim--;
+      if (victim>=0) hitPlayer(g,emit,'boss',victim);
+      else g.furyUntil = Math.max(g.furyUntil,g.time+1);
       boss.slam = boss.phase;
-      emit('slam',{...attack,distance:boss.z});
+      emit('slam',{x:attack.x,distance:boss.z});
       if (boss.kind==='queen') spawnMinions(g,boss,3);
       boss.attack = null;
     }
@@ -408,6 +456,13 @@ function moveEnemy(g,e,dt,travel,emit) {
   }
 }
 
+function moveLimit(g) {
+  if (g.boss) return 3.95;
+  // Крайний напарник должен иметь возможность обойти лужу по центру.
+  for (let i=1;i<g.count;i++) if (g.slots[i]>=3) return edge-1;
+  return g.count===3 ? edge-.5 : edge;
+}
+
 // z — расстояние вперёд от бойца. Шаг симуляции — 1/60 с.
 export function step(g,dt,emit=()=>{}) {
   if (g.status!=='playing') return;
@@ -415,12 +470,8 @@ export function step(g,dt,emit=()=>{}) {
   g.immune -= dt;
   g.slowTime = Math.max(0,g.slowTime-dt);
   const enemyDt = dt*timeScale(g);
-  let limit = g.boss ? 3.95 : edge-.5*Math.max(0,g.count-2);
-  if (!g.boss && g.count<4) {
-    for (let i=1;i<g.count;i++) if (g.slots[i]>=3) limit = edge-1;
-  }
   const travel = g.endless ? enemyDt*runSpeed : Math.min(finish-g.distance,enemyDt*runSpeed);
-  const shift = clamp(clamp(g.target,limit)-g.x,dt*13);
+  const shift = clamp(clamp(g.target,moveLimit(g))-g.x,dt*13);
   g.x += shift;
   g.distance += travel;
   if (g.gate && (g.gate.z-=travel)<=0) {
@@ -433,10 +484,7 @@ export function step(g,dt,emit=()=>{}) {
   }
   moveProps(g,g.boss ? enemyDt*runSpeed : travel,shift,emit);
   if (!g.hp) return;
-  if ((g.endless || g.wave<11) && g.distance>=g.wave*19-3) {
-    wave(g);
-    emit('wave');
-  }
+  if ((g.endless || g.wave<11) && g.distance>=g.wave*19-3) wave(g);
   if (g.endless && g.distance>=g.level*finish) {
     g.place = places[g.level%places.length];
     g.level++;
@@ -458,7 +506,6 @@ export function step(g,dt,emit=()=>{}) {
     offerCards(g);
     return;
   }
-  g.attack = g.bosses.find(b => b.attack)?.attack ?? null;
   for (const e of g.enemies) {
     if (!e.kind && e.hp>0) moveEnemy(g,e,enemyDt,travel,emit);
     if (!g.hp) return;
